@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snip, links that expire</title>
+<style>
+:root{color-scheme:light;--bg:#e8eef5;--card:#fff;--ink:#14233b;--soft:#526079;--line:#b9c6d8;--accent:#1f4fd1;--on:#fff;--tag:#ffd84d;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101a2c;--card:#18263f;--ink:#eef3fb;--soft:#a9b7ce;--line:#3a4c6d;--accent:#8fb0ff;--on:#0c1630;--bad:#ff9d93}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.5 "Trebuchet MS",Verdana,sans-serif}
+main{max-width:34rem;margin:0 auto;padding:3rem 1.25rem}
+h1{font-size:2.25rem;line-height:1.15;margin:0 0 .5rem}
+p{color:var(--soft);margin:0 0 1.5rem}
+form{background:var(--card);padding:1.5rem;border-radius:.5rem;border:1px solid var(--line)}
+label{display:block;font-weight:bold;margin-bottom:1rem}
+input,select{display:block;width:100%;margin-top:.35rem;padding:.7rem;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:.3rem}
+button{font:inherit;font-weight:bold;padding:.75rem 1.25rem;border:0;border-radius:.3rem;background:var(--accent);color:var(--on);cursor:pointer}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#result{margin-top:1.5rem;background:var(--tag);color:#14233b;padding:1.25rem 1.25rem 1.25rem 2.5rem;clip-path:polygon(1.25rem 0,100% 0,100% 100%,1.25rem 100%,0 50%)}
+#result a{display:block;color:#14233b;font-size:1.2rem;font-weight:bold;overflow-wrap:anywhere;margin-bottom:.75rem}
+#result button{background:#14233b;color:#fff}
+#error{color:var(--bad);margin-top:1rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Short links that expire</h1>
+  <p>Paste a long link, pick how long it should work, and share the short one.</p>
+  <form id="form">
+    <label>Long link <input id="url" type="url" required placeholder="https://example.com/a/very/long/page"></label>
+    <label>Works for
+      <select id="days">
+        <option value="1">1 day</option>
+        <option value="7">7 days</option>
+        <option value="30" selected>30 days</option>
+        <option value="365">1 year</option>
+      </select>
+    </label>
+    <button id="go">Shorten link</button>
+  </form>
+  <div id="error" role="alert"></div>
+  <div id="result" hidden aria-live="polite">
+    <a id="short" target="_blank" rel="noopener"></a>
+    <button id="copy" type="button">Copy link</button>
+  </div>
+</main>
+<script>
+// API Gateway invoke URL (no trailing slash)
+const API_URL = "https://sbgkj79a1e.execute-api.ap-southeast-2.amazonaws.com";
+const $ = id => document.getElementById(id);
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  $("error").textContent = "";
+  $("result").hidden = true;
+  $("go").disabled = true;
+  $("go").textContent = "Shortening…";
+  try {
+    const res = await fetch(API_URL + "/links", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({url: $("url").value.trim(), days: Number($("days").value)})
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(res.status === 429 ? "Too many requests. Wait a moment and try again." : data.error || data.message || "Request failed (" + res.status + ").");
+    }
+    $("short").href = $("short").textContent = data.shortUrl;
+    $("copy").textContent = "Copy link";
+    $("result").hidden = false;
+  } catch (err) {
+    $("error").textContent = err instanceof TypeError ? "Couldn’t reach the API. Check API_URL and your CORS settings." : err.message;
+  } finally {
+    $("go").disabled = false;
+    $("go").textContent = "Shorten link";
+  }
+});
+
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("short").textContent);
+    $("copy").textContent = "Copied";
+  } catch {
+    $("copy").textContent = "Select the link to copy it";
+  }
+});
+</script>
+</body>
+</html>
